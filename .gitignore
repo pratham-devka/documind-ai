@@ -1,0 +1,21 @@
+# Secrets
+.env
+
+# Python
+venv/
+__pycache__/
+*.pyc
+
+# Local vector database, uploads, models and test PDFs
+backend/chroma_db/
+backend/uploads/
+backend/models/
+backend/*.pdf
+
+# Node / React
+node_modules/
+dist/
+
+# OS / editor
+.DS_Store
+.vscode/
