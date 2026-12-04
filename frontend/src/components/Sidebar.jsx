@@ -9,6 +9,7 @@ export default function Sidebar({ documents, uploading, error, onUpload, onError
       </div>
 
       <FileUpload onUpload={onUpload} onError={onError} disabled={uploading} />
+            {uploading && <p className="muted">Processing your PDF… the first upload can take a minute.</p>}
       {error && <p className="error-text">{error}</p>}
 
       <h2 className="sidebar-title">Documents</h2>

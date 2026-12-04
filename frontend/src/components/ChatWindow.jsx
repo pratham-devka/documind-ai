@@ -2,14 +2,26 @@ import { useEffect, useRef } from "react";
 
 function Sources({ sources }) {
   if (!sources || sources.length === 0) return null;
+
+  // Two chunks from the same page would show the same chip twice, so keep one per file + page
+  const unique = [];
+  const seen = new Set();
+  for (const s of sources) {
+    const key = `${s.filename}|${s.page}`;
+    if (!seen.has(key)) {
+      seen.add(key);
+      unique.push(s);
+    }
+  }
+
   return (
     <div className="sources">
       <span className="sources-label">Sources</span>
-      {sources.map((s, i) => (
+      {unique.map((s) => (
         <span
-          key={i}
+          key={`${s.filename}|${s.page}`}
           className="source-chip"
-          title={s.score !== undefined ? `Similarity: ${s.score}` : undefined}
+          title={`Similarity: ${s.score}${s.snippet ? "\n\n" + s.snippet + "…" : ""}`}
         >
           {s.filename} · page {s.page}
         </span>

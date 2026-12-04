@@ -1,64 +1,71 @@
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Sidebar from "./components/Sidebar.jsx";
 import ChatWindow from "./components/ChatWindow.jsx";
 import ChatInput from "./components/ChatInput.jsx";
+import { askQuestion, deleteDocument, fetchDocuments, getErrorMessage, uploadPdf } from "./services/api.js";
 import "./App.css";
 
-// PHASE 4: the data below is FAKE, so we can see the interface working.
-// In Phase 5 we replace the fake parts with real calls to the FastAPI backend.
-
 export default function App() {
-  const [documents, setDocuments] = useState([]); // uploaded PDFs shown in the sidebar
+  const [documents, setDocuments] = useState([]); // PDFs stored in the backend
   const [messages, setMessages] = useState([]); // the chat history
-  const [loading, setLoading] = useState(false); // true while "waiting for the AI"
-  const [uploading, setUploading] = useState(false); // true while a PDF is "uploading"
-  const [uploadError, setUploadError] = useState(""); // error text shown in the sidebar
+  const [loading, setLoading] = useState(false); // true while waiting for an answer
+  const [uploading, setUploading] = useState(false); // true while a PDF is uploading
+  const [sidebarError, setSidebarError] = useState(""); // error text shown in the sidebar
 
   function addMessage(message) {
     setMessages((prev) => [...prev, message]);
   }
 
-  // FAKE upload: waits a moment, then adds the file to the sidebar list
-  function handleUpload(file) {
-    setUploadError("");
-    if (documents.some((d) => d.filename === file.name)) {
-      setUploadError(`"${file.name}" is already uploaded.`);
-      return;
+  // Ask the backend which documents it has stored
+  const loadDocuments = useCallback(async () => {
+    try {
+      setDocuments(await fetchDocuments());
+    } catch (error) {
+      setSidebarError(getErrorMessage(error));
     }
+  }, []);
+
+  // Runs once when the page opens, so documents saved earlier reappear after a restart
+  useEffect(() => {
+    loadDocuments();
+  }, [loadDocuments]);
+
+  async function handleUpload(file) {
+    setSidebarError("");
     setUploading(true);
-    setTimeout(() => {
-      setDocuments((prev) => [
-        ...prev,
-        { document_id: String(Date.now()), filename: file.name, pages: 3, chunks: 5 },
-      ]);
+    try {
+      await uploadPdf(file);
+      await loadDocuments();
+    } catch (error) {
+      setSidebarError(getErrorMessage(error));
+    } finally {
       setUploading(false);
-    }, 800);
+    }
   }
 
-  function handleDelete(documentId) {
-    setDocuments((prev) => prev.filter((d) => d.document_id !== documentId));
+  async function handleDelete(documentId) {
+    const doc = documents.find((d) => d.document_id === documentId);
+    if (!window.confirm(`Delete "${doc?.filename}" and its stored data?`)) return;
+    setSidebarError("");
+    try {
+      await deleteDocument(documentId);
+      await loadDocuments();
+    } catch (error) {
+      setSidebarError(getErrorMessage(error));
+    }
   }
 
-  // FAKE chat: shows the question, waits, then shows a made-up answer with sources
-  function handleSend(question) {
+  async function handleSend(question) {
     addMessage({ role: "user", text: question });
     setLoading(true);
-    setTimeout(() => {
-      if (question.toLowerCase().includes("error")) {
-        addMessage({ role: "error", text: "This is a sample error message (you typed the word 'error')." });
-      } else {
-        const file = documents[0]?.filename ?? "sample.pdf";
-        addMessage({
-          role: "assistant",
-          text: "This is a fake answer. In Phase 5 the real answer from your PDF will appear here.",
-          sources: [
-            { filename: file, page: 1, score: 0.54 },
-            { filename: file, page: 3, score: 0.36 },
-          ],
-        });
-      }
+    try {
+      const data = await askQuestion(question);
+      addMessage({ role: "assistant", text: data.answer, sources: data.sources });
+    } catch (error) {
+      addMessage({ role: "error", text: getErrorMessage(error) });
+    } finally {
       setLoading(false);
-    }, 1200);
+    }
   }
 
   return (
@@ -66,14 +73,18 @@ export default function App() {
       <Sidebar
         documents={documents}
         uploading={uploading}
-        error={uploadError}
+        error={sidebarError}
         onUpload={handleUpload}
-        onError={setUploadError}
+        onError={setSidebarError}
         onDelete={handleDelete}
       />
       <main className="chat">
         <ChatWindow messages={messages} loading={loading} hasDocuments={documents.length > 0} />
-        <ChatInput onSend={handleSend} disabled={loading || documents.length === 0} hasDocuments={documents.length > 0} />
+        <ChatInput
+          onSend={handleSend}
+          disabled={loading || uploading || documents.length === 0}
+          hasDocuments={documents.length > 0}
+        />
       </main>
     </div>
   );
